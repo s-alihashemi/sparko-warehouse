@@ -32,11 +32,11 @@ class Sparko_WH_WooCommerce {
 	}
 
 	public function on_order_reduce_stock( $order ): void {
-		$this->sync_order_movement( $order, 'issue', 'کاهش خودکار بابت سفارش ووکامرس' );
+		$this->sync_order_movement( $order, 'issue', 'Auto deduction for WooCommerce order' );
 	}
 
 	public function on_order_restore_stock( $order ): void {
-		$this->sync_order_movement( $order, 'return_in', 'بازگشت خودکار بابت لغو/مرجوعی سفارش ووکامرس' );
+		$this->sync_order_movement( $order, 'return_in', 'Auto restoration for cancelled/refunded WooCommerce order' );
 	}
 
 	private function sync_order_movement( $order, string $doc_type, string $note_prefix ): void {
@@ -70,7 +70,7 @@ class Sparko_WH_WooCommerce {
 				'item_id'   => (int) $item->id,
 				'qty'       => (float) $order_item->get_quantity(),
 				'unit_cost' => (float) $item->unit_cost,
-				'line_note' => 'سفارش #' . $order->get_id(),
+				'line_note' => 'Order #' . $order->get_id(),
 			);
 		}
 

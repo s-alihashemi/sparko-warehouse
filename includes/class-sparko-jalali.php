@@ -1,6 +1,6 @@
 <?php
 /**
- * Persian (Jalali) calendar conversion and bilingual digit normalization helpers.
+ * Calendar (Gregorian / Jalali), currency, and bilingual numeral helpers.
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -22,34 +22,38 @@ class Sparko_WH_Jalali {
 	}
 
 	/**
-	 * Convert ASCII numerals to Persian digits for RTL display.
+	 * Convert ASCII numerals to Persian digits when RTL/Jalali display is active.
 	 */
 	public static function to_persian_digits( string $input ): string {
 		return str_replace( self::LATIN_DIGITS, self::PERSIAN_DIGITS, $input );
 	}
 
 	/**
-	 * Format a numeric quantity cleanly and render with Persian numerals.
+	 * Format a numeric quantity cleanly.
 	 */
-	public static function format_qty( float $qty, bool $allow_decimal = false ): string {
+	public static function format_qty( float $qty, bool $allow_decimal = false, bool $persian_digits = false ): string {
 		$formatted = $allow_decimal
 			? rtrim( rtrim( number_format( $qty, 2, '.', ',' ), '0' ), '.' )
 			: number_format( round( $qty ), 0, '.', ',' );
-		return self::to_persian_digits( $formatted );
+		return $persian_digits ? self::to_persian_digits( $formatted ) : $formatted;
 	}
 
 	/**
-	 * Format currency amount with configured Rial/Toman label.
+	 * Format currency amount with configured currency label.
 	 */
-	public static function format_money( float $amount, string $currency = 'تومان' ): string {
-		$num = self::to_persian_digits( number_format( round( $amount ), 0, '.', ',' ) );
+	public static function format_money( float $amount, string $currency = 'USD', bool $persian_digits = false ): string {
+		$formatted = number_format( $amount, in_array( $currency, array( 'USD', 'EUR' ), true ) ? 2 : 0, '.', ',' );
+		$num       = $persian_digits ? self::to_persian_digits( $formatted ) : $formatted;
+		if ( 'USD' === $currency ) {
+			return '$' . $num;
+		}
 		return $num . ' ' . $currency;
 	}
 
 	/**
-	 * Convert Gregorian YYYY-MM-DD (or DATETIME) to Jalali YYYY/MM/DD.
+	 * Format Gregorian YYYY-MM-DD (or DATETIME) in either Gregorian or Jalali calendar.
 	 */
-	public static function format_date( ?string $gregorian, bool $persian_digits = true ): string {
+	public static function format_date( ?string $gregorian, string $calendar = 'gregorian', bool $persian_digits = false ): string {
 		if ( empty( $gregorian ) ) {
 			return '—';
 		}
@@ -57,6 +61,10 @@ class Sparko_WH_Jalali {
 		$ts = strtotime( $gregorian );
 		if ( false === $ts ) {
 			return $gregorian;
+		}
+
+		if ( 'jalali' !== $calendar ) {
+			return gmdate( 'Y-m-d', $ts );
 		}
 
 		$gy = (int) gmdate( 'Y', $ts );

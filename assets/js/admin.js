@@ -17,7 +17,7 @@
       });
     }
 
-    // Show/hide target warehouse when doc_type === 'transfer'.
+    // Show/hide destination warehouse when doc_type === 'transfer'.
     var docTypeSelect = document.getElementById("sparko-doc-type");
     var targetWhWrap = document.getElementById("sparko-target-wh-wrap");
     if (docTypeSelect && targetWhWrap) {
@@ -35,7 +35,7 @@
         if (btn) {
           btn.disabled = true;
           btn.dataset.origText = btn.textContent;
-          btn.textContent = "در حال ثبت...";
+          btn.textContent = "Submitting...";
         }
       });
     });

@@ -10,20 +10,20 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Sparko_WH_Inventory {
 
 	public const DOC_TYPES = array(
-		'initial'    => 'موجودی اولیه',
-		'receipt'    => 'رسید ورود',
-		'issue'      => 'حواله خروج',
-		'transfer'   => 'انتقال بین انبارها',
-		'adjustment' => 'تعدیل انبارگردانی',
-		'return_in'  => 'برگشت از خروج',
-		'return_out' => 'برگشت از ورود',
-		'reversal'   => 'سند معکوس اصلاحی',
+		'initial'    => 'Opening Balance',
+		'receipt'    => 'Stock Receipt (In)',
+		'issue'      => 'Stock Issue (Out)',
+		'transfer'   => 'Warehouse Transfer',
+		'adjustment' => 'Stocktake Adjustment',
+		'return_in'  => 'Return Inbound',
+		'return_out' => 'Return Outbound',
+		'reversal'   => 'Reversal Document',
 	);
 
 	public const DOC_STATUSES = array(
-		'draft'     => 'پیش‌نویس',
-		'finalized' => 'ثبت قطعی',
-		'reversed'  => 'برگشت‌خورده',
+		'draft'     => 'Draft',
+		'finalized' => 'Finalized',
+		'reversed'  => 'Reversed',
 	);
 
 	private Sparko_WH_DB $db;
@@ -34,10 +34,11 @@ class Sparko_WH_Inventory {
 
 	public function get_settings(): array {
 		$defaults = array(
-			'company_name'             => 'انبار اسپارکو',
+			'company_name'             => 'Sparko Warehouse',
 			'company_address'          => '',
 			'company_logo_url'         => '',
-			'currency_label'           => 'تومان',
+			'currency_label'           => 'USD',
+			'calendar_mode'            => 'gregorian',
 			'doc_prefix'               => 'SPK',
 			'allow_negative_stock'     => 0,
 			'wc_sync_enabled'          => 0,
@@ -50,11 +51,14 @@ class Sparko_WH_Inventory {
 
 	public function save_settings( array $input ): void {
 		$current = $this->get_settings();
+		$curr_in = sanitize_text_field( (string) ( $input['currency_label'] ?? $current['currency_label'] ) );
+		$cal_in  = sanitize_text_field( (string) ( $input['calendar_mode'] ?? $current['calendar_mode'] ) );
 		$clean   = array(
 			'company_name'             => sanitize_text_field( $input['company_name'] ?? $current['company_name'] ),
 			'company_address'          => sanitize_textarea_field( $input['company_address'] ?? $current['company_address'] ),
 			'company_logo_url'         => esc_url_raw( $input['company_logo_url'] ?? $current['company_logo_url'] ),
-			'currency_label'           => in_array( $input['currency_label'] ?? '', array( 'تومان', 'ریال' ), true ) ? $input['currency_label'] : 'تومان',
+			'currency_label'           => in_array( $curr_in, array( 'USD', 'EUR', 'IRT', 'IRR' ), true ) ? $curr_in : 'USD',
+			'calendar_mode'            => in_array( $cal_in, array( 'gregorian', 'jalali' ), true ) ? $cal_in : 'gregorian',
 			'doc_prefix'               => strtoupper( preg_replace( '/[^A-Za-z0-9_-]/', '', (string) ( $input['doc_prefix'] ?? 'SPK' ) ) ) ?: 'SPK',
 			'allow_negative_stock'     => empty( $input['allow_negative_stock'] ) ? 0 : 1,
 			'wc_sync_enabled'          => empty( $input['wc_sync_enabled'] ) ? 0 : 1,
@@ -62,7 +66,7 @@ class Sparko_WH_Inventory {
 			'delete_data_on_uninstall' => empty( $input['delete_data_on_uninstall'] ) ? 0 : 1,
 		);
 		update_option( 'sparko_wh_settings', $clean );
-		$this->log_audit( 'update_settings', 'settings', 0, 'به‌روزرسانی تنظیمات افزونه' );
+		$this->log_audit( 'update_settings', 'settings', 0, 'Updated plugin settings' );
 	}
 
 	public function log_audit( string $action, string $entity_type, int $entity_id, string $details ): void {
@@ -105,7 +109,7 @@ class Sparko_WH_Inventory {
 		$code = strtoupper( sanitize_text_field( Sparko_WH_Jalali::to_latin_digits( (string) ( $data['code'] ?? '' ) ) ) );
 		$name = sanitize_text_field( (string) ( $data['name'] ?? '' ) );
 		if ( '' === $code || '' === $name ) {
-			return new WP_Error( 'invalid_wh', 'کد و نام انبار الزامی است.' );
+			return new WP_Error( 'invalid_wh', __( 'Warehouse code and name are required.', 'sparko-warehouse' ) );
 		}
 
 		$table = $this->db->table( 'warehouses' );
@@ -123,10 +127,10 @@ class Sparko_WH_Inventory {
 		);
 
 		if ( false === $ok ) {
-			return new WP_Error( 'duplicate_wh', 'کد انبار تکراری است یا خطایی در ثبت رخ داد.' );
+			return new WP_Error( 'duplicate_wh', __( 'Warehouse code already exists or could not be saved.', 'sparko-warehouse' ) );
 		}
 		$wh_id = (int) $wpdb->insert_id;
-		$this->log_audit( 'create_warehouse', 'warehouse', $wh_id, "ثبت انبار {$name} ({$code})" );
+		$this->log_audit( 'create_warehouse', 'warehouse', $wh_id, "Created warehouse {$name} ({$code})" );
 		return $wh_id;
 	}
 
@@ -145,7 +149,7 @@ class Sparko_WH_Inventory {
 		global $wpdb;
 		$name = sanitize_text_field( (string) ( $data['name'] ?? '' ) );
 		if ( '' === $name ) {
-			return new WP_Error( 'invalid_contact', 'نام طرف حساب الزامی است.' );
+			return new WP_Error( 'invalid_contact', __( 'Contact name is required.', 'sparko-warehouse' ) );
 		}
 		$type = in_array( $data['type'] ?? '', array( 'supplier', 'recipient', 'both' ), true ) ? $data['type'] : 'supplier';
 
@@ -161,7 +165,7 @@ class Sparko_WH_Inventory {
 			array( '%s', '%s', '%s', '%s', '%s' )
 		);
 		$id = (int) $wpdb->insert_id;
-		$this->log_audit( 'create_contact', 'contact', $id, "ثبت طرف حساب {$name}" );
+		$this->log_audit( 'create_contact', 'contact', $id, "Created contact {$name}" );
 		return $id;
 	}
 
@@ -245,15 +249,15 @@ class Sparko_WH_Inventory {
 		$sku     = strtoupper( sanitize_text_field( Sparko_WH_Jalali::to_latin_digits( (string) ( $data['sku'] ?? '' ) ) ) );
 		$name    = sanitize_text_field( (string) ( $data['name'] ?? '' ) );
 		if ( '' === $sku || '' === $name ) {
-			return new WP_Error( 'invalid_item', 'نام کالا و کد یکتای کالا (SKU) الزامی است.' );
+			return new WP_Error( 'invalid_item', __( 'Item name and unique SKU are required.', 'sparko-warehouse' ) );
 		}
 
 		$fields = array(
 			'sku'           => $sku,
 			'barcode'       => sanitize_text_field( Sparko_WH_Jalali::to_latin_digits( (string) ( $data['barcode'] ?? '' ) ) ),
 			'name'          => $name,
-			'category'      => sanitize_text_field( (string) ( $data['category'] ?? 'عمومی' ) ) ?: 'عمومی',
-			'unit'          => sanitize_text_field( (string) ( $data['unit'] ?? 'عدد' ) ) ?: 'عدد',
+			'category'      => sanitize_text_field( (string) ( $data['category'] ?? 'General' ) ) ?: 'General',
+			'unit'          => sanitize_text_field( (string) ( $data['unit'] ?? 'pcs' ) ) ?: 'pcs',
 			'allow_decimal' => empty( $data['allow_decimal'] ) ? 0 : 1,
 			'min_stock'     => max( 0.0, (float) Sparko_WH_Jalali::to_latin_digits( (string) ( $data['min_stock'] ?? 0 ) ) ),
 			'reorder_point' => max( 0.0, (float) Sparko_WH_Jalali::to_latin_digits( (string) ( $data['reorder_point'] ?? 0 ) ) ),
@@ -266,9 +270,9 @@ class Sparko_WH_Inventory {
 		if ( $item_id > 0 ) {
 			$ok = $wpdb->update( $table, $fields, array( 'id' => $item_id ) );
 			if ( false === $ok ) {
-				return new WP_Error( 'item_update_failed', 'خطا در ویرایش کالا؛ احتمالاً کد SKU تکراری است.' );
+				return new WP_Error( 'item_update_failed', __( 'Failed to update item; SKU may already exist.', 'sparko-warehouse' ) );
 			}
-			$this->log_audit( 'update_item', 'item', $item_id, "ویرایش کالا {$name} ({$sku})" );
+			$this->log_audit( 'update_item', 'item', $item_id, "Updated item {$name} ({$sku})" );
 			return $item_id;
 		}
 
@@ -276,10 +280,10 @@ class Sparko_WH_Inventory {
 		$fields['created_at']  = current_time( 'mysql' );
 		$ok                    = $wpdb->insert( $table, $fields );
 		if ( false === $ok ) {
-			return new WP_Error( 'duplicate_sku', 'کد کالا (SKU) تکراری است.' );
+			return new WP_Error( 'duplicate_sku', __( 'An item with this SKU already exists.', 'sparko-warehouse' ) );
 		}
 		$new_id = (int) $wpdb->insert_id;
-		$this->log_audit( 'create_item', 'item', $new_id, "ثبت کالای جدید {$name} ({$sku})" );
+		$this->log_audit( 'create_item', 'item', $new_id, "Created item {$name} ({$sku})" );
 		return $new_id;
 	}
 
@@ -292,7 +296,7 @@ class Sparko_WH_Inventory {
 			array( '%d', '%s' ),
 			array( '%d' )
 		);
-		$this->log_audit( $archive ? 'archive_item' : 'restore_item', 'item', $item_id, $archive ? 'بایگانی کالا' : 'بازگردانی کالا از بایگانی' );
+		$this->log_audit( $archive ? 'archive_item' : 'restore_item', 'item', $item_id, $archive ? 'Archived item' : 'Restored item' );
 	}
 
 	// ------------------------------------------------------------------
@@ -303,12 +307,12 @@ class Sparko_WH_Inventory {
 		global $wpdb;
 		$settings = $this->get_settings();
 		$prefix   = $settings['doc_prefix'] ?: 'SPK';
-		$jalali   = str_replace( '/', '', Sparko_WH_Jalali::format_date( current_time( 'Y-m-d' ), false ) );
+		$date_str = str_replace( array( '-', '/' ), '', Sparko_WH_Jalali::format_date( current_time( 'Y-m-d' ), $settings['calendar_mode'] ) );
 		$tag      = strtoupper( substr( $doc_type, 0, 3 ) );
 		$docs_t   = $this->db->table( 'documents' );
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$next_seq = (int) $wpdb->get_var( "SELECT COALESCE(MAX(id), 0) + 1 FROM {$docs_t}" );
-		return sprintf( '%s-%s-%s-%04d', $prefix, $tag, $jalali, $next_seq );
+		return sprintf( '%s-%s-%s-%04d', $prefix, $tag, $date_str, $next_seq );
 	}
 
 	public function create_document( array $payload ) {
@@ -324,10 +328,10 @@ class Sparko_WH_Inventory {
 		$raw_lines    = is_array( $payload['lines'] ?? null ) ? $payload['lines'] : array();
 
 		if ( ! isset( self::DOC_TYPES[ $doc_type ] ) ) {
-			return new WP_Error( 'invalid_doc_type', 'نوع سند معتبر نیست.' );
+			return new WP_Error( 'invalid_doc_type', __( 'Invalid document type.', 'sparko-warehouse' ) );
 		}
 		if ( 'transfer' === $doc_type && ( ! $target_wh_id || $target_wh_id === $warehouse_id ) ) {
-			return new WP_Error( 'invalid_transfer_wh', 'برای انتقال بین انبارها، انبار مقصد باید متفاوت از انبار مبدأ باشد.' );
+			return new WP_Error( 'invalid_transfer_wh', __( 'Destination warehouse must differ from source warehouse.', 'sparko-warehouse' ) );
 		}
 
 		$normalized_lines = array();
@@ -346,7 +350,7 @@ class Sparko_WH_Inventory {
 		}
 
 		if ( empty( $normalized_lines ) ) {
-			return new WP_Error( 'empty_lines', 'حداقل یک ردیف کالای معتبر با مقدار غیرصفر وارد کنید.' );
+			return new WP_Error( 'empty_lines', __( 'Provide at least one valid line item with non-zero quantity.', 'sparko-warehouse' ) );
 		}
 
 		$doc_number = $this->generate_doc_number( $doc_type );
@@ -381,7 +385,7 @@ class Sparko_WH_Inventory {
 						'warehouse_id' => $warehouse_id,
 						'qty_delta'    => -$abs_qty,
 						'unit_cost'    => $ln['unit_cost'],
-						'line_note'    => $ln['line_note'] ?: 'خروج انتقال',
+						'line_note'    => $ln['line_note'] ?: 'Transfer Out',
 						'is_posted'    => 0,
 						'created_at'   => $now,
 					)
@@ -394,7 +398,7 @@ class Sparko_WH_Inventory {
 						'warehouse_id' => $target_wh_id,
 						'qty_delta'    => $abs_qty,
 						'unit_cost'    => $ln['unit_cost'],
-						'line_note'    => $ln['line_note'] ?: 'ورود انتقال',
+						'line_note'    => $ln['line_note'] ?: 'Transfer In',
 						'is_posted'    => 0,
 						'created_at'   => $now,
 					)
@@ -418,7 +422,7 @@ class Sparko_WH_Inventory {
 			}
 		}
 
-		$this->log_audit( 'create_document', 'document', $doc_id, "ایجاد پیش‌نویس سند {$doc_number}" );
+		$this->log_audit( 'create_document', 'document', $doc_id, "Created draft document {$doc_number}" );
 
 		if ( $finalize ) {
 			$fin = $this->finalize_document( $doc_id );
@@ -441,11 +445,11 @@ class Sparko_WH_Inventory {
 		$doc = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$docs_t} WHERE id = %d FOR UPDATE", $doc_id ) );
 		if ( ! $doc || 'draft' !== $doc->status ) {
 			$wpdb->query( 'ROLLBACK' );
-			return new WP_Error( 'not_draft', 'فقط اسناد پیش‌نویس قابل ثبت قطعی هستند.' );
+			return new WP_Error( 'not_draft', __( 'Only draft documents can be finalized.', 'sparko-warehouse' ) );
 		}
 
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$lines = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$ledger_t} WHERE document_id = %d", $doc_id ) );
+		$lines     = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$ledger_t} WHERE document_id = %d", $doc_id ) );
 		$allow_neg = ! empty( $this->get_settings()['allow_negative_stock'] );
 
 		if ( ! $allow_neg ) {
@@ -458,7 +462,7 @@ class Sparko_WH_Inventory {
 						$wpdb->query( 'ROLLBACK' );
 						return new WP_Error(
 							'negative_stock',
-							sprintf( 'موجودی کالای «%s» در انبار کافی نیست (موجودی فعلی: %s).', $item_name, Sparko_WH_Jalali::format_qty( $current, true ) )
+							sprintf( 'Insufficient stock for "%s" in target warehouse (available: %s).', $item_name, Sparko_WH_Jalali::format_qty( $current, true ) )
 						);
 					}
 				}
@@ -477,7 +481,7 @@ class Sparko_WH_Inventory {
 		);
 		$wpdb->query( 'COMMIT' );
 
-		$this->log_audit( 'finalize_document', 'document', $doc_id, "ثبت قطعی سند {$doc->doc_number}" );
+		$this->log_audit( 'finalize_document', 'document', $doc_id, "Finalized document {$doc->doc_number}" );
 		return true;
 	}
 
@@ -489,7 +493,7 @@ class Sparko_WH_Inventory {
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$doc = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$docs_t} WHERE id = %d", $doc_id ) );
 		if ( ! $doc || 'finalized' !== $doc->status ) {
-			return new WP_Error( 'cannot_reverse', 'فقط اسناد قطعی‌شده قابل صدور سند معکوس هستند.' );
+			return new WP_Error( 'cannot_reverse', __( 'Only finalized documents can be reversed.', 'sparko-warehouse' ) );
 		}
 
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
@@ -504,7 +508,7 @@ class Sparko_WH_Inventory {
 				'warehouse_id'     => (int) $doc->warehouse_id,
 				'reference_doc_id' => $doc_id,
 				'doc_date'         => current_time( 'Y-m-d' ),
-				'notes'            => 'سند معکوس بابت ' . $doc->doc_number . ' — دلیل: ' . sanitize_text_field( $reason ),
+				'notes'            => 'Reversal for ' . $doc->doc_number . ' — Reason: ' . sanitize_text_field( $reason ),
 				'created_by'       => get_current_user_id(),
 				'finalized_by'     => get_current_user_id(),
 				'finalized_at'     => current_time( 'mysql' ),
@@ -522,7 +526,7 @@ class Sparko_WH_Inventory {
 					'warehouse_id' => (int) $ol->warehouse_id,
 					'qty_delta'    => -(float) $ol->qty_delta,
 					'unit_cost'    => (float) $ol->unit_cost,
-					'line_note'    => 'معکوس ' . $doc->doc_number,
+					'line_note'    => 'Reversal of ' . $doc->doc_number,
 					'is_posted'    => 1,
 					'created_at'   => current_time( 'mysql' ),
 				)
@@ -530,7 +534,7 @@ class Sparko_WH_Inventory {
 		}
 
 		$wpdb->update( $docs_t, array( 'status' => 'reversed' ), array( 'id' => $doc_id ), array( '%s' ), array( '%d' ) );
-		$this->log_audit( 'reverse_document', 'document', $doc_id, "برگشت سند {$doc->doc_number} با سند {$rev_number}: {$reason}" );
+		$this->log_audit( 'reverse_document', 'document', $doc_id, "Reversed {$doc->doc_number} via {$rev_number}: {$reason}" );
 		return $rev_id;
 	}
 
@@ -585,7 +589,7 @@ class Sparko_WH_Inventory {
 	}
 
 	// ------------------------------------------------------------------
-	// Dashboard, Kardex, Stocktake & CSV
+	// Dashboard, Kardex & CSV
 	// ------------------------------------------------------------------
 
 	public function get_dashboard_stats(): array {
@@ -627,7 +631,6 @@ class Sparko_WH_Inventory {
 			 LIMIT 10"
 		);
 
-		// 7-day movement summary for dashboard bar chart.
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$daily = $wpdb->get_results(
 			"SELECT d.doc_date,
@@ -687,7 +690,7 @@ class Sparko_WH_Inventory {
 				$running += $delta;
 				continue;
 			}
-			$running           += $delta;
+			$running          += $delta;
 			$row->running_qty  = $running;
 			$filtered[]        = $row;
 		}
@@ -702,14 +705,14 @@ class Sparko_WH_Inventory {
 	public function import_items_csv( string $tmp_path, int $warehouse_id = 1 ): array {
 		$handle = fopen( $tmp_path, 'r' );
 		if ( false === $handle ) {
-			return array( 'imported' => 0, 'errors' => array( 'فایل CSV قابل خواندن نیست.' ) );
+			return array( 'imported' => 0, 'errors' => array( __( 'Unable to read CSV file.', 'sparko-warehouse' ) ) );
 		}
 
-		$header   = fgetcsv( $handle );
-		$imported = 0;
-		$errors   = array();
+		$header     = fgetcsv( $handle );
+		$imported   = 0;
+		$errors     = array();
 		$init_lines = array();
-		$row_num  = 1;
+		$row_num    = 1;
 
 		if ( is_array( $header ) && ! empty( $header[0] ) ) {
 			$header[0] = preg_replace( '/^\xEF\xBB\xBF/', '', $header[0] );
@@ -722,8 +725,8 @@ class Sparko_WH_Inventory {
 			}
 			$sku       = trim( (string) ( $cols[0] ?? '' ) );
 			$name      = trim( (string) ( $cols[1] ?? '' ) );
-			$category  = trim( (string) ( $cols[2] ?? 'عمومی' ) );
-			$unit      = trim( (string) ( $cols[3] ?? 'عدد' ) );
+			$category  = trim( (string) ( $cols[2] ?? 'General' ) );
+			$unit      = trim( (string) ( $cols[3] ?? 'pcs' ) );
 			$min_stock = (float) Sparko_WH_Jalali::to_latin_digits( (string) ( $cols[4] ?? '0' ) );
 			$init_qty  = (float) Sparko_WH_Jalali::to_latin_digits( (string) ( $cols[5] ?? '0' ) );
 			$unit_cost = (float) Sparko_WH_Jalali::to_latin_digits( (string) ( $cols[6] ?? '0' ) );
@@ -739,7 +742,7 @@ class Sparko_WH_Inventory {
 				)
 			);
 			if ( is_wp_error( $res ) ) {
-				$errors[] = "ردیف {$row_num}: " . $res->get_error_message();
+				$errors[] = "Row {$row_num}: " . $res->get_error_message();
 				continue;
 			}
 			++$imported;
@@ -748,7 +751,7 @@ class Sparko_WH_Inventory {
 					'item_id'   => (int) $res,
 					'qty'       => $init_qty,
 					'unit_cost' => $unit_cost,
-					'line_note' => 'ورود گروهی CSV',
+					'line_note' => 'CSV Bulk Import',
 				);
 			}
 		}
@@ -760,7 +763,7 @@ class Sparko_WH_Inventory {
 					'doc_type'     => 'initial',
 					'warehouse_id' => $warehouse_id,
 					'doc_date'     => current_time( 'Y-m-d' ),
-					'notes'        => 'ثبت موجودی اولیه از فایل CSV',
+					'notes'        => 'Opening stock from CSV bulk import',
 					'lines'        => $init_lines,
 					'finalize'     => true,
 				)

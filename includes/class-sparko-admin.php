@@ -1,6 +1,6 @@
 <?php
 /**
- * WordPress Admin UI controller for Sparko Warehouse (Persian RTL).
+ * WordPress Admin UI controller for Sparko Warehouse.
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -25,8 +25,8 @@ class Sparko_WH_Admin {
 
 	public function register_menu(): void {
 		add_menu_page(
-			'انبار اسپارکو',
-			'انبار اسپارکو',
+			__( 'Sparko Warehouse', 'sparko-warehouse' ),
+			__( 'Sparko Warehouse', 'sparko-warehouse' ),
 			Sparko_WH_Roles::CAP_VIEW,
 			'sparko-warehouse',
 			array( $this, 'render_page' ),
@@ -48,7 +48,7 @@ class Sparko_WH_Admin {
 			return;
 		}
 		if ( ! current_user_can( Sparko_WH_Roles::CAP_VIEW ) && ! current_user_can( 'manage_options' ) ) {
-			wp_die( 'دسترسی غیرمجاز' );
+			wp_die( esc_html__( 'Unauthorized request.', 'sparko-warehouse' ) );
 		}
 		check_admin_referer( 'sparko_export_csv' );
 
@@ -57,9 +57,9 @@ class Sparko_WH_Admin {
 		header( 'Content-Disposition: attachment; filename="sparko-inventory-' . gmdate( 'Y-m-d' ) . '.csv"' );
 
 		$out = fopen( 'php://output', 'w' );
-		// UTF-8 BOM ensures Excel opens Persian columns cleanly.
+		// UTF-8 BOM ensures Excel handles Unicode & RTL text cleanly.
 		fwrite( $out, "\xEF\xBB\xBF" );
-		fputcsv( $out, array( 'SKU', 'نام کالا', 'دسته‌بندی', 'واحد', 'موجودی فعلی', 'حداقل موجودی', 'قیمت واحد' ) );
+		fputcsv( $out, array( 'SKU', 'Item Name', 'Category', 'Unit', 'Current Stock', 'Min Stock', 'Unit Cost' ) );
 		foreach ( $items as $item ) {
 			fputcsv(
 				$out,
@@ -87,7 +87,7 @@ class Sparko_WH_Admin {
 		$idem   = sanitize_text_field( wp_unslash( $_POST['sparko_idem'] ?? '' ) );
 
 		if ( '' !== $idem && ! Sparko_WH_Roles::claim_idempotency_token( $idem ) ) {
-			$this->set_notice( 'درخواست تکراری نادیده گرفته شد.', 'err' );
+			$this->set_notice( __( 'Duplicate submission ignored.', 'sparko-warehouse' ), 'err' );
 			return;
 		}
 
@@ -95,26 +95,26 @@ class Sparko_WH_Admin {
 			case 'save_item':
 				Sparko_WH_Roles::verify_request( Sparko_WH_Roles::CAP_OPERATE, 'sparko_save_item' );
 				$res = $this->inventory->create_or_update_item( wp_unslash( $_POST ) );
-				$this->handle_result( $res, 'اطلاعات کالا با موفقیت ذخیره شد.' );
+				$this->handle_result( $res, __( 'Item saved successfully.', 'sparko-warehouse' ) );
 				break;
 
 			case 'archive_item':
 				Sparko_WH_Roles::verify_request( Sparko_WH_Roles::CAP_OPERATE, 'sparko_archive_item' );
 				$this->inventory->toggle_archive_item( (int) ( $_POST['item_id'] ?? 0 ), ! empty( $_POST['archive'] ) );
-				$this->set_notice( 'وضعیت بایگانی کالا به‌روزرسانی شد.' );
+				$this->set_notice( __( 'Item archive state updated.', 'sparko-warehouse' ) );
 				break;
 
 			case 'import_csv':
 				Sparko_WH_Roles::verify_request( Sparko_WH_Roles::CAP_OPERATE, 'sparko_import_csv' );
 				if ( empty( $_FILES['csv_file']['tmp_name'] ) ) {
-					$this->set_notice( 'لطفاً یک فایل CSV انتخاب کنید.', 'err' );
+					$this->set_notice( __( 'Please select a CSV file.', 'sparko-warehouse' ), 'err' );
 					break;
 				}
 				$wh_id = max( 1, (int) ( $_POST['warehouse_id'] ?? 1 ) );
 				$res   = $this->inventory->import_items_csv( $_FILES['csv_file']['tmp_name'], $wh_id );
-				$msg   = sprintf( '%s کالا وارد شد.', Sparko_WH_Jalali::to_persian_digits( (string) $res['imported'] ) );
+				$msg   = sprintf( '%d item(s) imported.', (int) $res['imported'] );
 				if ( ! empty( $res['errors'] ) ) {
-					$msg .= ' خطاها: ' . implode( ' | ', array_slice( $res['errors'], 0, 3 ) );
+					$msg .= ' Errors: ' . implode( ' | ', array_slice( $res['errors'], 0, 3 ) );
 				}
 				$this->set_notice( $msg, empty( $res['errors'] ) ? 'ok' : 'err' );
 				break;
@@ -122,7 +122,7 @@ class Sparko_WH_Admin {
 			case 'create_warehouse':
 				Sparko_WH_Roles::verify_request( Sparko_WH_Roles::CAP_SETTINGS, 'sparko_create_warehouse' );
 				$res = $this->inventory->create_warehouse( wp_unslash( $_POST ) );
-				$this->handle_result( $res, 'انبار جدید با موفقیت ثبت شد.' );
+				$this->handle_result( $res, __( 'Warehouse created successfully.', 'sparko-warehouse' ) );
 				break;
 
 			case 'create_document':
@@ -156,20 +156,20 @@ class Sparko_WH_Admin {
 						'finalize'            => $finalize,
 					)
 				);
-				$this->handle_result( $res, $finalize ? 'سند با موفقیت ثبت قطعی شد.' : 'پیش‌نویس سند ایجاد شد.' );
+				$this->handle_result( $res, $finalize ? __( 'Document finalized and posted to ledger.', 'sparko-warehouse' ) : __( 'Draft document created.', 'sparko-warehouse' ) );
 				break;
 
 			case 'finalize_document':
 				Sparko_WH_Roles::verify_request( Sparko_WH_Roles::CAP_FINALIZE, 'sparko_finalize_doc' );
 				$res = $this->inventory->finalize_document( (int) ( $_POST['doc_id'] ?? 0 ) );
-				$this->handle_result( $res, 'سند با موفقیت قطعی شد.' );
+				$this->handle_result( $res, __( 'Document finalized successfully.', 'sparko-warehouse' ) );
 				break;
 
 			case 'reverse_document':
 				Sparko_WH_Roles::verify_request( Sparko_WH_Roles::CAP_FINALIZE, 'sparko_reverse_doc' );
-				$reason = sanitize_text_field( wp_unslash( $_POST['reverse_reason'] ?? 'اصلاح سند' ) );
+				$reason = sanitize_text_field( wp_unslash( $_POST['reverse_reason'] ?? 'System adjustment' ) );
 				$res    = $this->inventory->reverse_document( (int) ( $_POST['doc_id'] ?? 0 ), $reason );
-				$this->handle_result( $res, 'سند معکوس اصلاحی صادر و ثبت شد.' );
+				$this->handle_result( $res, __( 'Reversal document posted.', 'sparko-warehouse' ) );
 				break;
 
 			case 'submit_stocktake':
@@ -189,12 +189,12 @@ class Sparko_WH_Admin {
 							'item_id'   => (int) $iid,
 							'qty'       => $diff,
 							'unit_cost' => 0,
-							'line_note' => 'مغایرت شمارش انبارگردانی',
+							'line_note' => 'Stocktake variance adjustment',
 						);
 					}
 				}
 				if ( empty( $lines ) ) {
-					$this->set_notice( 'هیچ مغایرتی برای تعدیل یافت نشد.' );
+					$this->set_notice( __( 'No variances detected for adjustment.', 'sparko-warehouse' ) );
 					break;
 				}
 				$res = $this->inventory->create_document(
@@ -202,24 +202,24 @@ class Sparko_WH_Admin {
 						'doc_type'     => 'adjustment',
 						'warehouse_id' => $wh_id,
 						'doc_date'     => current_time( 'Y-m-d' ),
-						'notes'        => sanitize_text_field( wp_unslash( $_POST['stocktake_note'] ?? 'تعدیل انبارگردانی' ) ),
+						'notes'        => sanitize_text_field( wp_unslash( $_POST['stocktake_note'] ?? 'Stocktake adjustment' ) ),
 						'lines'        => $lines,
 						'finalize'     => true,
 					)
 				);
-				$this->handle_result( $res, 'سند تعدیل انبارگردانی با موفقیت ثبت شد.' );
+				$this->handle_result( $res, __( 'Stocktake adjustment document posted.', 'sparko-warehouse' ) );
 				break;
 
 			case 'create_contact':
 				Sparko_WH_Roles::verify_request( Sparko_WH_Roles::CAP_OPERATE, 'sparko_create_contact' );
 				$res = $this->inventory->create_contact( wp_unslash( $_POST ) );
-				$this->handle_result( $res, 'طرف حساب جدید ثبت شد.' );
+				$this->handle_result( $res, __( 'Contact added successfully.', 'sparko-warehouse' ) );
 				break;
 
 			case 'save_settings':
 				Sparko_WH_Roles::verify_request( Sparko_WH_Roles::CAP_SETTINGS, 'sparko_save_settings' );
 				$this->inventory->save_settings( wp_unslash( $_POST ) );
-				$this->set_notice( 'تنظیمات افزونه ذخیره شد.' );
+				$this->set_notice( __( 'Settings saved.', 'sparko-warehouse' ) );
 				break;
 		}
 	}
@@ -237,30 +237,37 @@ class Sparko_WH_Admin {
 		$this->notice_type = $type;
 	}
 
+	private function fmt_date( ?string $date ): string {
+		$settings = $this->inventory->get_settings();
+		$cal      = $settings['calendar_mode'] ?? 'gregorian';
+		return Sparko_WH_Jalali::format_date( $date, $cal, false );
+	}
+
 	public function render_page(): void {
 		$this->handle_post_actions();
 
 		$tab      = sanitize_key( $_GET['tab'] ?? 'dashboard' );
 		$settings = $this->inventory->get_settings();
+		$rtl_cls  = is_rtl() ? 'is-rtl' : 'is-ltr';
 		$tabs     = array(
-			'dashboard'  => 'داشبورد',
-			'items'      => 'کالاها',
-			'documents'  => 'اسناد و گردش',
-			'warehouses' => 'انبارها',
-			'stocktake'  => 'انبارگردانی',
-			'reports'    => 'گزارش و کاردکس',
-			'contacts'   => 'طرف‌های تجاری',
-			'settings'   => 'تنظیمات و وقایع',
+			'dashboard'  => __( 'Dashboard', 'sparko-warehouse' ),
+			'items'      => __( 'Items', 'sparko-warehouse' ),
+			'documents'  => __( 'Documents & Ledger', 'sparko-warehouse' ),
+			'warehouses' => __( 'Warehouses', 'sparko-warehouse' ),
+			'stocktake'  => __( 'Stocktake', 'sparko-warehouse' ),
+			'reports'    => __( 'Kardex & Reports', 'sparko-warehouse' ),
+			'contacts'   => __( 'Contacts', 'sparko-warehouse' ),
+			'settings'   => __( 'Settings & Audit', 'sparko-warehouse' ),
 		);
 
-		echo '<div class="wrap sparko-wh-wrap">';
+		echo '<div class="wrap sparko-wh-wrap ' . esc_attr( $rtl_cls ) . '">';
 		echo '<div class="sparko-wh-header">';
 		echo '<div class="sparko-wh-brand">';
-		echo '<h1>انبار اسپارکو — ' . esc_html( $settings['company_name'] ) . '</h1>';
-		echo '<p>سامانه یکپارچه مدیریت کالا، اسناد انبار، کاردکس و انبارگردانی | امروز: ' . esc_html( Sparko_WH_Jalali::format_date( current_time( 'Y-m-d' ) ) ) . '</p>';
+		echo '<h1>Sparko Warehouse — ' . esc_html( $settings['company_name'] ) . '</h1>';
+		echo '<p>Multi-warehouse inventory ledger, Kardex & stocktake engine | Date: ' . esc_html( $this->fmt_date( current_time( 'Y-m-d' ) ) ) . '</p>';
 		echo '</div>';
 		echo '<div class="sparko-no-print">';
-		echo '<a class="sparko-btn sparko-btn-primary" href="' . esc_url( admin_url( 'admin.php?page=sparko-warehouse&tab=documents' ) ) . '">+ ثبت سند جدید</a>';
+		echo '<a class="sparko-btn sparko-btn-primary" href="' . esc_url( admin_url( 'admin.php?page=sparko-warehouse&tab=documents' ) ) . '">+ New Document</a>';
 		echo '</div>';
 		echo '</div>';
 
@@ -314,11 +321,11 @@ class Sparko_WH_Admin {
 
 		echo '<div class="sparko-kpi-grid">';
 		$kpis = array(
-			array( 'کل اقلام فعال', Sparko_WH_Jalali::to_persian_digits( (string) $stats['total_items'] ), 'sparko-kpi-navy' ),
-			array( 'اقلام کم‌موجود', Sparko_WH_Jalali::to_persian_digits( (string) $stats['low_stock'] ), 'sparko-kpi-accent' ),
-			array( 'اقلام ناموجود', Sparko_WH_Jalali::to_persian_digits( (string) $stats['out_of_stock'] ), 'sparko-kpi-accent' ),
-			array( 'اسناد قطعی امروز', Sparko_WH_Jalali::to_persian_digits( (string) $stats['today_docs'] ), 'sparko-kpi-navy' ),
-			array( 'ارزش برآوردی موجودی', Sparko_WH_Jalali::format_money( (float) $stats['inventory_value'], $currency ), 'sparko-kpi-navy' ),
+			array( 'Active Items', (string) $stats['total_items'], 'sparko-kpi-navy' ),
+			array( 'Low Stock', (string) $stats['low_stock'], 'sparko-kpi-accent' ),
+			array( 'Out of Stock', (string) $stats['out_of_stock'], 'sparko-kpi-accent' ),
+			array( 'Finalized Today', (string) $stats['today_docs'], 'sparko-kpi-navy' ),
+			array( 'Estimated Inventory Value', Sparko_WH_Jalali::format_money( (float) $stats['inventory_value'], $currency ), 'sparko-kpi-navy' ),
 		);
 		foreach ( $kpis as $kpi ) {
 			echo '<div class="sparko-card ' . esc_attr( $kpi[2] ) . '">';
@@ -329,10 +336,10 @@ class Sparko_WH_Admin {
 		echo '</div>';
 
 		echo '<div class="sparko-two-col">';
-		echo '<div class="sparko-card"><h3>آخرین گردش‌های ثبت‌شده</h3>';
-		echo '<table class="sparko-wh-table"><thead><tr><th>سند</th><th>کالا</th><th>انبار</th><th>مقدار</th><th>تاریخ</th></tr></thead><tbody>';
+		echo '<div class="sparko-card"><h3>Recent Ledger Movements</h3>';
+		echo '<table class="sparko-wh-table"><thead><tr><th>Document</th><th>Item</th><th>Warehouse</th><th>Delta</th><th>Date</th></tr></thead><tbody>';
 		if ( empty( $stats['recent_ledger'] ) ) {
-			echo '<tr><td colspan="5">هنوز گردشی ثبت نشده است.</td></tr>';
+			echo '<tr><td colspan="5">No ledger movements posted yet.</td></tr>';
 		} else {
 			foreach ( $stats['recent_ledger'] as $row ) {
 				$delta = (float) $row->qty_delta;
@@ -343,35 +350,35 @@ class Sparko_WH_Admin {
 				echo '<td>' . esc_html( $row->item_name ) . '</td>';
 				echo '<td>' . esc_html( $row->warehouse_name ) . '</td>';
 				echo '<td><span class="sparko-badge ' . esc_attr( $badge ) . '">' . esc_html( $sign . Sparko_WH_Jalali::format_qty( $delta, (bool) $row->allow_decimal ) . ' ' . $row->unit ) . '</span></td>';
-				echo '<td>' . esc_html( Sparko_WH_Jalali::format_date( $row->doc_date ) ) . '</td>';
+				echo '<td>' . esc_html( $this->fmt_date( $row->doc_date ) ) . '</td>';
 				echo '</tr>';
 			}
 		}
 		echo '</tbody></table></div>';
 
-		echo '<div class="sparko-card"><h3>نمودار ورود و خروج ۷ روز اخیر</h3>';
+		echo '<div class="sparko-card"><h3>7-Day Inbound vs. Outbound Flow</h3>';
 		$max_val = 1.0;
 		foreach ( $stats['daily_chart'] as $day ) {
 			$max_val = max( $max_val, (float) $day->qty_in, (float) $day->qty_out );
 		}
 		echo '<div class="sparko-chart-bars">';
 		if ( empty( $stats['daily_chart'] ) ) {
-			echo '<p>داده‌ای برای نمایش نمودار موجود نیست.</p>';
+			echo '<p>No activity data recorded yet.</p>';
 		} else {
 			foreach ( $stats['daily_chart'] as $day ) {
 				$h_in  = max( 4, (int) round( ( (float) $day->qty_in / $max_val ) * 100 ) );
 				$h_out = max( 4, (int) round( ( (float) $day->qty_out / $max_val ) * 100 ) );
 				echo '<div class="sparko-chart-day">';
 				echo '<div class="sparko-bar-pair">';
-				echo '<div class="sparko-bar-in" style="height:' . esc_attr( (string) $h_in ) . 'px" title="ورود: ' . esc_attr( (string) $day->qty_in ) . '"></div>';
-				echo '<div class="sparko-bar-out" style="height:' . esc_attr( (string) $h_out ) . 'px" title="خروج: ' . esc_attr( (string) $day->qty_out ) . '"></div>';
+				echo '<div class="sparko-bar-in" style="height:' . esc_attr( (string) $h_in ) . 'px" title="In: ' . esc_attr( (string) $day->qty_in ) . '"></div>';
+				echo '<div class="sparko-bar-out" style="height:' . esc_attr( (string) $h_out ) . 'px" title="Out: ' . esc_attr( (string) $day->qty_out ) . '"></div>';
 				echo '</div>';
-				echo '<span>' . esc_html( substr( Sparko_WH_Jalali::format_date( $day->doc_date ), 5 ) ) . '</span>';
+				echo '<span>' . esc_html( substr( $this->fmt_date( $day->doc_date ), 5 ) ) . '</span>';
 				echo '</div>';
 			}
 		}
 		echo '</div>';
-		echo '<p style="font-size:12px;color:#64748b;margin-top:8px;">آبی: ورود کالا &nbsp;|&nbsp; نارنجی: خروج کالا</p>';
+		echo '<p style="font-size:12px;color:#64748b;margin-top:8px;">Navy: Inbound &nbsp;|&nbsp; Orange: Outbound</p>';
 		echo '</div>';
 		echo '</div>';
 	}
@@ -390,39 +397,39 @@ class Sparko_WH_Admin {
 		);
 
 		echo '<div class="sparko-two-col">';
-		echo '<div class="sparko-card"><h3>ثبت کالای جدید</h3>';
+		echo '<div class="sparko-card"><h3>Add New Item</h3>';
 		echo '<form method="post" class="sparko-guard-submit">';
 		wp_nonce_field( 'sparko_save_item', 'sparko_nonce' );
 		echo '<input type="hidden" name="sparko_action" value="save_item" />';
 		echo '<input type="hidden" name="sparko_idem" value="' . esc_attr( wp_generate_uuid4() ) . '" />';
 		echo '<div class="sparko-form-grid">';
-		echo '<div class="sparko-field"><label>نام کالا *</label><input type="text" name="name" required /></div>';
-		echo '<div class="sparko-field"><label>کد یکتا (SKU) *</label><input type="text" name="sku" required placeholder="مثال: SPK-101" /></div>';
-		echo '<div class="sparko-field"><label>بارکد</label><input type="text" name="barcode" /></div>';
-		echo '<div class="sparko-field"><label>دسته‌بندی</label><input type="text" name="category" value="عمومی" /></div>';
-		echo '<div class="sparko-field"><label>واحد</label><select name="unit"><option>عدد</option><option>بسته</option><option>کیلوگرم</option><option>متر</option><option>لیتر</option></select></div>';
-		echo '<div class="sparko-field"><label>حداقل موجودی</label><input type="text" name="min_stock" value="5" /></div>';
-		echo '<div class="sparko-field"><label>قیمت واحد</label><input type="text" name="unit_cost" value="0" /></div>';
-		echo '<div class="sparko-field"><label><input type="checkbox" name="allow_decimal" value="1" /> مجاز به مقدار اعشاری</label></div>';
+		echo '<div class="sparko-field"><label>Item Name *</label><input type="text" name="name" required /></div>';
+		echo '<div class="sparko-field"><label>Unique SKU *</label><input type="text" name="sku" required placeholder="e.g. SPK-101" /></div>';
+		echo '<div class="sparko-field"><label>Barcode</label><input type="text" name="barcode" /></div>';
+		echo '<div class="sparko-field"><label>Category</label><input type="text" name="category" value="General" /></div>';
+		echo '<div class="sparko-field"><label>Unit</label><select name="unit"><option>pcs</option><option>box</option><option>kg</option><option>m</option><option>L</option></select></div>';
+		echo '<div class="sparko-field"><label>Min Stock</label><input type="text" name="min_stock" value="5" /></div>';
+		echo '<div class="sparko-field"><label>Unit Cost</label><input type="text" name="unit_cost" value="0" /></div>';
+		echo '<div class="sparko-field"><label><input type="checkbox" name="allow_decimal" value="1" /> Allow Decimal Qty</label></div>';
 		echo '</div>';
-		echo '<button type="submit" class="sparko-btn sparko-btn-primary">ذخیره کالا</button>';
+		echo '<button type="submit" class="sparko-btn sparko-btn-primary">Save Item</button>';
 		echo '</form></div>';
 
-		echo '<div class="sparko-card"><h3>ورود / خروجی گروهی CSV</h3>';
+		echo '<div class="sparko-card"><h3>Bulk CSV Import &amp; Export</h3>';
 		echo '<form method="post" enctype="multipart/form-data" class="sparko-guard-submit">';
 		wp_nonce_field( 'sparko_import_csv', 'sparko_nonce' );
 		echo '<input type="hidden" name="sparko_action" value="import_csv" />';
-		echo '<p style="font-size:12px;color:#475569;">ستون‌های CSV: <code>SKU, نام کالا, دسته‌بندی, واحد, حداقل موجودی, موجودی اولیه, قیمت</code></p>';
+		echo '<p style="font-size:12px;color:#475569;">CSV columns: <code>SKU, Name, Category, Unit, Min Stock, Initial Qty, Unit Cost</code></p>';
 		echo '<div class="sparko-form-grid">';
-		echo '<div class="sparko-field"><label>فایل CSV</label><input type="file" name="csv_file" accept=".csv" required /></div>';
-		echo '<div class="sparko-field"><label>انبار مقصد موجودی اولیه</label><select name="warehouse_id">';
+		echo '<div class="sparko-field"><label>CSV File</label><input type="file" name="csv_file" accept=".csv" required /></div>';
+		echo '<div class="sparko-field"><label>Opening Stock Warehouse</label><select name="warehouse_id">';
 		foreach ( $warehouses as $wh ) {
 			echo '<option value="' . esc_attr( (string) $wh->id ) . '">' . esc_html( $wh->name ) . '</option>';
 		}
 		echo '</select></div></div>';
-		echo '<button type="submit" class="sparko-btn sparko-btn-navy">ورود از CSV</button> ';
+		echo '<button type="submit" class="sparko-btn sparko-btn-navy">Import CSV</button> ';
 		$export_url = wp_nonce_url( admin_url( 'admin.php?page=sparko-warehouse&sparko_export=items' ), 'sparko_export_csv' );
-		echo '<a class="sparko-btn" href="' . esc_url( $export_url ) . '">خروجی CSV اکسل</a>';
+		echo '<a class="sparko-btn" href="' . esc_url( $export_url ) . '">Export CSV</a>';
 		echo '</form></div>';
 		echo '</div>';
 
@@ -430,27 +437,27 @@ class Sparko_WH_Admin {
 		echo '<form method="get" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">';
 		echo '<input type="hidden" name="page" value="sparko-warehouse" />';
 		echo '<input type="hidden" name="tab" value="items" />';
-		echo '<input id="sparko-item-search" type="text" name="s_item" value="' . esc_attr( $search ) . '" placeholder="جست‌وجو با نام، SKU یا بارکد (کلید /)" style="min-width:260px;" />';
-		echo '<select name="wh"><option value="0">همه انبارها</option>';
+		echo '<input id="sparko-item-search" type="text" name="s_item" value="' . esc_attr( $search ) . '" placeholder="Search by name, SKU, or barcode (Press /)" style="min-width:260px;" />';
+		echo '<select name="wh"><option value="0">All Warehouses</option>';
 		foreach ( $warehouses as $wh ) {
 			echo '<option value="' . esc_attr( (string) $wh->id ) . '" ' . selected( $wh_filter, (int) $wh->id, false ) . '>' . esc_html( $wh->name ) . '</option>';
 		}
 		echo '</select>';
-		echo '<label style="display:flex;align-items:center;gap:4px;"><input type="checkbox" name="archived" value="1" ' . checked( $show_arch, 1, false ) . ' /> نمایش بایگانی‌شده‌ها</label>';
-		echo '<button type="submit" class="sparko-btn">فیلتر</button>';
+		echo '<label style="display:flex;align-items:center;gap:4px;"><input type="checkbox" name="archived" value="1" ' . checked( $show_arch, 1, false ) . ' /> Show Archived</label>';
+		echo '<button type="submit" class="sparko-btn">Filter</button>';
 		echo '</form>';
 
-		echo '<table class="sparko-wh-table"><thead><tr><th>SKU</th><th>نام کالا</th><th>دسته</th><th>موجودی</th><th>حداقل</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>';
+		echo '<table class="sparko-wh-table"><thead><tr><th>SKU</th><th>Name</th><th>Category</th><th>On Hand</th><th>Min Stock</th><th>Status</th><th>Actions</th></tr></thead><tbody>';
 		if ( empty( $items ) ) {
-			echo '<tr><td colspan="7">کالایی یافت نشد.</td></tr>';
+			echo '<tr><td colspan="7">No items found.</td></tr>';
 		} else {
 			foreach ( $items as $item ) {
 				$qty   = (float) $item->stock_qty;
 				$min   = (float) $item->min_stock;
-				$badge = $qty <= 0 ? array( 'ناموجود', 'sparko-badge-danger' ) : ( $min > 0 && $qty <= $min ? array( 'کم‌موجود', 'sparko-badge-warn' ) : array( 'مطلوب', 'sparko-badge-ok' ) );
+				$badge = $qty <= 0 ? array( 'Out of Stock', 'sparko-badge-danger' ) : ( $min > 0 && $qty <= $min ? array( 'Low Stock', 'sparko-badge-warn' ) : array( 'Healthy', 'sparko-badge-ok' ) );
 				echo '<tr>';
 				echo '<td><code>' . esc_html( $item->sku ) . '</code></td>';
-				echo '<td><strong>' . esc_html( $item->name ) . '</strong>' . ( $item->barcode ? '<br><small style="color:#64748b">بارکد: ' . esc_html( $item->barcode ) . '</small>' : '' ) . '</td>';
+				echo '<td><strong>' . esc_html( $item->name ) . '</strong>' . ( $item->barcode ? '<br><small style="color:#64748b">Barcode: ' . esc_html( $item->barcode ) . '</small>' : '' ) . '</td>';
 				echo '<td>' . esc_html( $item->category ) . '</td>';
 				echo '<td>' . esc_html( Sparko_WH_Jalali::format_qty( $qty, (bool) $item->allow_decimal ) . ' ' . $item->unit ) . '</td>';
 				echo '<td>' . esc_html( Sparko_WH_Jalali::format_qty( $min, (bool) $item->allow_decimal ) ) . '</td>';
@@ -460,7 +467,7 @@ class Sparko_WH_Admin {
 				echo '<input type="hidden" name="sparko_action" value="archive_item" />';
 				echo '<input type="hidden" name="item_id" value="' . esc_attr( (string) $item->id ) . '" />';
 				echo '<input type="hidden" name="archive" value="' . ( $show_arch ? '0' : '1' ) . '" />';
-				echo '<button type="submit" class="sparko-btn">' . ( $show_arch ? 'بازگردانی' : 'بایگانی' ) . '</button>';
+				echo '<button type="submit" class="sparko-btn">' . ( $show_arch ? 'Restore' : 'Archive' ) . '</button>';
 				echo '</form></td>';
 				echo '</tr>';
 			}
@@ -480,14 +487,14 @@ class Sparko_WH_Admin {
 		$contacts   = $this->inventory->get_contacts();
 		$docs       = $this->inventory->get_documents( 40 );
 
-		echo '<div class="sparko-card"><h3>صدور سند انبار (ورود / خروج / انتقال / برگشت)</h3>';
+		echo '<div class="sparko-card"><h3>Create Inventory Document (Receipt / Issue / Transfer / Return)</h3>';
 		echo '<form method="post" class="sparko-guard-submit">';
 		wp_nonce_field( 'sparko_create_document', 'sparko_nonce' );
 		echo '<input type="hidden" name="sparko_action" value="create_document" />';
 		echo '<input type="hidden" name="sparko_idem" value="' . esc_attr( wp_generate_uuid4() ) . '" />';
 
 		echo '<div class="sparko-form-grid">';
-		echo '<div class="sparko-field"><label>نوع سند</label><select id="sparko-doc-type" name="doc_type">';
+		echo '<div class="sparko-field"><label>Document Type</label><select id="sparko-doc-type" name="doc_type">';
 		foreach ( Sparko_WH_Inventory::DOC_TYPES as $key => $label ) {
 			if ( 'reversal' === $key ) {
 				continue;
@@ -496,72 +503,72 @@ class Sparko_WH_Admin {
 		}
 		echo '</select></div>';
 
-		echo '<div class="sparko-field"><label>انبار مبدأ / اصلی</label><select name="warehouse_id">';
+		echo '<div class="sparko-field"><label>Source / Primary Warehouse</label><select name="warehouse_id">';
 		foreach ( $warehouses as $wh ) {
 			echo '<option value="' . esc_attr( (string) $wh->id ) . '">' . esc_html( $wh->name ) . '</option>';
 		}
 		echo '</select></div>';
 
-		echo '<div class="sparko-field" id="sparko-target-wh-wrap"><label>انبار مقصد (انتقال)</label><select name="target_warehouse_id"><option value="">— انتخاب —</option>';
+		echo '<div class="sparko-field" id="sparko-target-wh-wrap"><label>Destination Warehouse (Transfer)</label><select name="target_warehouse_id"><option value="">— Select —</option>';
 		foreach ( $warehouses as $wh ) {
 			echo '<option value="' . esc_attr( (string) $wh->id ) . '">' . esc_html( $wh->name ) . '</option>';
 		}
 		echo '</select></div>';
 
-		echo '<div class="sparko-field"><label>طرف حساب</label><select name="contact_id"><option value="">— بدون طرف حساب —</option>';
+		echo '<div class="sparko-field"><label>Contact</label><select name="contact_id"><option value="">— Optional —</option>';
 		foreach ( $contacts as $ct ) {
 			echo '<option value="' . esc_attr( (string) $ct->id ) . '">' . esc_html( $ct->name ) . '</option>';
 		}
 		echo '</select></div>';
 
-		echo '<div class="sparko-field"><label>تاریخ سند</label><input type="date" name="doc_date" value="' . esc_attr( current_time( 'Y-m-d' ) ) . '" /></div>';
-		echo '<div class="sparko-field"><label>توضیحات سند</label><input type="text" name="notes" placeholder="شرح یا شماره فاکتور مرجع" /></div>';
+		echo '<div class="sparko-field"><label>Document Date</label><input type="date" name="doc_date" value="' . esc_attr( current_time( 'Y-m-d' ) ) . '" /></div>';
+		echo '<div class="sparko-field"><label>Notes / Reference</label><input type="text" name="notes" placeholder="PO number or reference note" /></div>';
 		echo '</div>';
 
 		echo '<div id="sparko-doc-lines">';
 		echo '<div class="sparko-form-grid sparko-doc-line-row">';
-		echo '<div class="sparko-field"><label>کالا</label><select name="line_item_id[]">';
+		echo '<div class="sparko-field"><label>Item</label><select name="line_item_id[]">';
 		foreach ( $items as $it ) {
 			echo '<option value="' . esc_attr( (string) $it->id ) . '">' . esc_html( $it->name . ' (' . $it->sku . ')' ) . '</option>';
 		}
 		echo '</select></div>';
-		echo '<div class="sparko-field"><label>مقدار</label><input type="number" step="any" name="line_qty[]" value="1" required /></div>';
-		echo '<div class="sparko-field"><label>بهای واحد</label><input type="number" step="any" name="line_cost[]" value="0" /></div>';
-		echo '<div class="sparko-field"><label>شرح ردیف</label><input type="text" name="line_note[]" /></div>';
+		echo '<div class="sparko-field"><label>Quantity</label><input type="number" step="any" name="line_qty[]" value="1" required /></div>';
+		echo '<div class="sparko-field"><label>Unit Cost</label><input type="number" step="any" name="line_cost[]" value="0" /></div>';
+		echo '<div class="sparko-field"><label>Line Note</label><input type="text" name="line_note[]" /></div>';
 		echo '</div></div>';
 
 		echo '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px;">';
-		echo '<button type="button" id="sparko-add-line" class="sparko-btn">+ افزودن ردیف کالا</button>';
-		echo '<label><input type="checkbox" name="finalize_now" value="1" checked /> ثبت قطعی بلافاصله انجام شود</label>';
-		echo '<button type="submit" class="sparko-btn sparko-btn-primary">ثبت سند</button>';
+		echo '<button type="button" id="sparko-add-line" class="sparko-btn">+ Add Line Item</button>';
+		echo '<label><input type="checkbox" name="finalize_now" value="1" checked /> Finalize immediately</label>';
+		echo '<button type="submit" class="sparko-btn sparko-btn-primary">Submit Document</button>';
 		echo '</div></form></div>';
 
-		echo '<div class="sparko-card"><h3>فهرست اسناد انبار</h3>';
-		echo '<table class="sparko-wh-table"><thead><tr><th>شماره سند</th><th>نوع</th><th>انبار</th><th>تاریخ شمسی</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>';
+		echo '<div class="sparko-card"><h3>Document History</h3>';
+		echo '<table class="sparko-wh-table"><thead><tr><th>Doc #</th><th>Type</th><th>Warehouse</th><th>Date</th><th>Status</th><th>Actions</th></tr></thead><tbody>';
 		foreach ( $docs as $doc ) {
 			$status_lbl = Sparko_WH_Inventory::DOC_STATUSES[ $doc->status ] ?? $doc->status;
 			$badge      = 'finalized' === $doc->status ? 'sparko-badge-ok' : ( 'reversed' === $doc->status ? 'sparko-badge-danger' : 'sparko-badge-muted' );
 			echo '<tr>';
 			echo '<td><code>' . esc_html( $doc->doc_number ) . '</code></td>';
 			echo '<td>' . esc_html( Sparko_WH_Inventory::DOC_TYPES[ $doc->doc_type ] ?? $doc->doc_type ) . '</td>';
-			echo '<td>' . esc_html( $doc->warehouse_name . ( $doc->target_warehouse_name ? ' ← ' . $doc->target_warehouse_name : '' ) ) . '</td>';
-			echo '<td>' . esc_html( Sparko_WH_Jalali::format_date( $doc->doc_date ) ) . '</td>';
+			echo '<td>' . esc_html( $doc->warehouse_name . ( $doc->target_warehouse_name ? ' -> ' . $doc->target_warehouse_name : '' ) ) . '</td>';
+			echo '<td>' . esc_html( $this->fmt_date( $doc->doc_date ) ) . '</td>';
 			echo '<td><span class="sparko-badge ' . esc_attr( $badge ) . '">' . esc_html( $status_lbl ) . '</span></td>';
 			echo '<td>';
-			echo '<a class="sparko-btn" href="' . esc_url( admin_url( 'admin.php?page=sparko-warehouse&tab=documents&print_doc=' . $doc->id ) ) . '">چاپ</a> ';
+			echo '<a class="sparko-btn" href="' . esc_url( admin_url( 'admin.php?page=sparko-warehouse&tab=documents&print_doc=' . $doc->id ) ) . '">Print</a> ';
 			if ( 'draft' === $doc->status ) {
 				echo '<form method="post" style="display:inline;">';
 				wp_nonce_field( 'sparko_finalize_doc', 'sparko_nonce' );
 				echo '<input type="hidden" name="sparko_action" value="finalize_document" />';
 				echo '<input type="hidden" name="doc_id" value="' . esc_attr( (string) $doc->id ) . '" />';
-				echo '<button type="submit" class="sparko-btn sparko-btn-primary">ثبت قطعی</button></form>';
+				echo '<button type="submit" class="sparko-btn sparko-btn-primary">Finalize</button></form>';
 			} elseif ( 'finalized' === $doc->status ) {
 				echo '<form method="post" style="display:inline;">';
 				wp_nonce_field( 'sparko_reverse_doc', 'sparko_nonce' );
 				echo '<input type="hidden" name="sparko_action" value="reverse_document" />';
 				echo '<input type="hidden" name="doc_id" value="' . esc_attr( (string) $doc->id ) . '" />';
-				echo '<input type="hidden" name="reverse_reason" value="اصلاح سیستمی" />';
-				echo '<button type="submit" class="sparko-btn">سند معکوس</button></form>';
+				echo '<input type="hidden" name="reverse_reason" value="Manual reversal" />';
+				echo '<button type="submit" class="sparko-btn">Reverse</button></form>';
 			}
 			echo '</td></tr>';
 		}
@@ -571,7 +578,7 @@ class Sparko_WH_Admin {
 	private function render_printable_document( int $doc_id ): void {
 		$bundle = $this->inventory->get_document_with_lines( $doc_id );
 		if ( ! $bundle ) {
-			echo '<div class="sparko-notice sparko-notice-err">سند یافت نشد.</div>';
+			echo '<div class="sparko-notice sparko-notice-err">Document not found.</div>';
 			return;
 		}
 		$doc      = $bundle['document'];
@@ -581,33 +588,33 @@ class Sparko_WH_Admin {
 		echo '<div class="sparko-card">';
 		echo '<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #0f172a;padding-bottom:12px;margin-bottom:16px;">';
 		echo '<div><h2 style="margin:0;">' . esc_html( $settings['company_name'] ) . '</h2><p style="margin:4px 0;color:#475569;">' . esc_html( $settings['company_address'] ) . '</p></div>';
-		echo '<div style="text-align:left;"><strong>شماره سند: ' . esc_html( $doc->doc_number ) . '</strong><br>تاریخ: ' . esc_html( Sparko_WH_Jalali::format_date( $doc->doc_date ) ) . '<br>نوع: ' . esc_html( Sparko_WH_Inventory::DOC_TYPES[ $doc->doc_type ] ?? $doc->doc_type ) . '</div>';
+		echo '<div><strong>Doc #: ' . esc_html( $doc->doc_number ) . '</strong><br>Date: ' . esc_html( $this->fmt_date( $doc->doc_date ) ) . '<br>Type: ' . esc_html( Sparko_WH_Inventory::DOC_TYPES[ $doc->doc_type ] ?? $doc->doc_type ) . '</div>';
 		echo '</div>';
-		echo '<table class="sparko-wh-table"><thead><tr><th>کد کالا</th><th>نام کالا</th><th>انبار</th><th>تغییر موجودی</th><th>شرح</th></tr></thead><tbody>';
+		echo '<table class="sparko-wh-table"><thead><tr><th>SKU</th><th>Item</th><th>Warehouse</th><th>Qty Delta</th><th>Note</th></tr></thead><tbody>';
 		foreach ( $lines as $ln ) {
 			echo '<tr><td><code>' . esc_html( $ln->sku ) . '</code></td><td>' . esc_html( $ln->item_name ) . '</td><td>' . esc_html( $ln->warehouse_name ) . '</td><td>' . esc_html( Sparko_WH_Jalali::format_qty( (float) $ln->qty_delta, (bool) $ln->allow_decimal ) . ' ' . $ln->unit ) . '</td><td>' . esc_html( $ln->line_note ) . '</td></tr>';
 		}
 		echo '</tbody></table>';
 		echo '<div class="sparko-no-print" style="margin-top:16px;">';
-		echo '<button type="button" class="sparko-btn sparko-btn-primary" onclick="window.print()">چاپ سند</button> ';
-		echo '<a class="sparko-btn" href="' . esc_url( admin_url( 'admin.php?page=sparko-warehouse&tab=documents' ) ) . '">بازگشت</a>';
+		echo '<button type="button" class="sparko-btn sparko-btn-primary" onclick="window.print()">Print Document</button> ';
+		echo '<a class="sparko-btn" href="' . esc_url( admin_url( 'admin.php?page=sparko-warehouse&tab=documents' ) ) . '">Back</a>';
 		echo '</div></div>';
 	}
 
 	private function render_warehouses_tab(): void {
 		$warehouses = $this->inventory->get_warehouses();
 		echo '<div class="sparko-two-col">';
-		echo '<div class="sparko-card"><h3>افزودن انبار جدید</h3><form method="post" class="sparko-guard-submit">';
+		echo '<div class="sparko-card"><h3>Add Warehouse</h3><form method="post" class="sparko-guard-submit">';
 		wp_nonce_field( 'sparko_create_warehouse', 'sparko_nonce' );
 		echo '<input type="hidden" name="sparko_action" value="create_warehouse" />';
 		echo '<div class="sparko-form-grid">';
-		echo '<div class="sparko-field"><label>کد انبار *</label><input type="text" name="code" required placeholder="WH-02" /></div>';
-		echo '<div class="sparko-field"><label>نام انبار *</label><input type="text" name="name" required /></div>';
-		echo '<div class="sparko-field"><label>مسئول انبار</label><input type="text" name="manager_name" /></div>';
-		echo '<div class="sparko-field"><label>نشانی</label><input type="text" name="address" /></div>';
-		echo '</div><button type="submit" class="sparko-btn sparko-btn-primary">ثبت انبار</button></form></div>';
+		echo '<div class="sparko-field"><label>Code *</label><input type="text" name="code" required placeholder="WH-02" /></div>';
+		echo '<div class="sparko-field"><label>Name *</label><input type="text" name="name" required /></div>';
+		echo '<div class="sparko-field"><label>Manager</label><input type="text" name="manager_name" /></div>';
+		echo '<div class="sparko-field"><label>Address</label><input type="text" name="address" /></div>';
+		echo '</div><button type="submit" class="sparko-btn sparko-btn-primary">Create Warehouse</button></form></div>';
 
-		echo '<div class="sparko-card"><h3>فهرست انبارها</h3><table class="sparko-wh-table"><thead><tr><th>کد</th><th>نام</th><th>مسئول</th><th>نشانی</th></tr></thead><tbody>';
+		echo '<div class="sparko-card"><h3>Warehouses</h3><table class="sparko-wh-table"><thead><tr><th>Code</th><th>Name</th><th>Manager</th><th>Address</th></tr></thead><tbody>';
 		foreach ( $warehouses as $wh ) {
 			echo '<tr><td><code>' . esc_html( $wh->code ) . '</code></td><td>' . esc_html( $wh->name ) . '</td><td>' . esc_html( $wh->manager_name ) . '</td><td>' . esc_html( $wh->address ) . '</td></tr>';
 		}
@@ -619,9 +626,9 @@ class Sparko_WH_Admin {
 		$wh_id      = max( 1, (int) ( $_GET['st_wh'] ?? $warehouses[0]->id ?? 1 ) );
 		$items      = $this->inventory->get_items( array( 'warehouse_id' => $wh_id, 'archived' => 0 ) );
 
-		echo '<div class="sparko-card"><h3>برگه انبارگردانی و تعدیل موجودی</h3>';
+		echo '<div class="sparko-card"><h3>Stocktake Count Sheet &amp; Variance Adjustment</h3>';
 		echo '<form method="get" style="margin-bottom:14px;"><input type="hidden" name="page" value="sparko-warehouse" /><input type="hidden" name="tab" value="stocktake" />';
-		echo '<label>انتخاب انبار: </label><select name="st_wh" onchange="this.form.submit()">';
+		echo '<label>Warehouse: </label><select name="st_wh" onchange="this.form.submit()">';
 		foreach ( $warehouses as $wh ) {
 			echo '<option value="' . esc_attr( (string) $wh->id ) . '" ' . selected( $wh_id, (int) $wh->id, false ) . '>' . esc_html( $wh->name ) . '</option>';
 		}
@@ -632,13 +639,13 @@ class Sparko_WH_Admin {
 		echo '<input type="hidden" name="sparko_action" value="submit_stocktake" />';
 		echo '<input type="hidden" name="warehouse_id" value="' . esc_attr( (string) $wh_id ) . '" />';
 		echo '<input type="hidden" name="sparko_idem" value="' . esc_attr( wp_generate_uuid4() ) . '" />';
-		echo '<table class="sparko-wh-table"><thead><tr><th>SKU</th><th>کالا</th><th>موجودی سیستم</th><th>مقدار شمارش‌شده</th></tr></thead><tbody>';
+		echo '<table class="sparko-wh-table"><thead><tr><th>SKU</th><th>Item</th><th>System Stock</th><th>Physical Count</th></tr></thead><tbody>';
 		foreach ( $items as $it ) {
 			echo '<tr><td><code>' . esc_html( $it->sku ) . '</code></td><td>' . esc_html( $it->name ) . '</td><td>' . esc_html( Sparko_WH_Jalali::format_qty( (float) $it->stock_qty, (bool) $it->allow_decimal ) . ' ' . $it->unit ) . '</td>';
-			echo '<td><input type="text" name="counted_qty[' . esc_attr( (string) $it->id ) . ']" placeholder="در صورت تغییر وارد کنید" /></td></tr>';
+			echo '<td><input type="text" name="counted_qty[' . esc_attr( (string) $it->id ) . ']" placeholder="Leave blank if unchanged" /></td></tr>';
 		}
 		echo '</tbody></table>';
-		echo '<div style="margin-top:12px;display:flex;gap:10px;align-items:center;"><input type="text" name="stocktake_note" value="تعدیل دوره انبارگردانی" style="min-width:260px;" /><button type="submit" class="sparko-btn sparko-btn-primary">تأیید و ثبت سند تعدیل</button></div>';
+		echo '<div style="margin-top:12px;display:flex;gap:10px;align-items:center;"><input type="text" name="stocktake_note" value="Periodic stocktake reconciliation" style="min-width:260px;" /><button type="submit" class="sparko-btn sparko-btn-primary">Approve &amp; Post Adjustment</button></div>';
 		echo '</form></div>';
 	}
 
@@ -649,7 +656,7 @@ class Sparko_WH_Admin {
 		$wh_id      = (int) ( $_GET['k_wh'] ?? 0 );
 		$kardex     = $item_id > 0 ? $this->inventory->get_kardex( $item_id, $wh_id ) : array( 'opening_balance' => 0, 'closing_balance' => 0, 'rows' => array() );
 
-		echo '<div class="sparko-card"><h3>کاردکس گردش کالا</h3>';
+		echo '<div class="sparko-card"><h3>Item Kardex Ledger</h3>';
 		echo '<form method="get" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">';
 		echo '<input type="hidden" name="page" value="sparko-warehouse" /><input type="hidden" name="tab" value="reports" />';
 		echo '<select name="k_item">';
@@ -657,23 +664,23 @@ class Sparko_WH_Admin {
 			echo '<option value="' . esc_attr( (string) $it->id ) . '" ' . selected( $item_id, (int) $it->id, false ) . '>' . esc_html( $it->name . ' (' . $it->sku . ')' ) . '</option>';
 		}
 		echo '</select>';
-		echo '<select name="k_wh"><option value="0">همه انبارها</option>';
+		echo '<select name="k_wh"><option value="0">All Warehouses</option>';
 		foreach ( $warehouses as $wh ) {
 			echo '<option value="' . esc_attr( (string) $wh->id ) . '" ' . selected( $wh_id, (int) $wh->id, false ) . '>' . esc_html( $wh->name ) . '</option>';
 		}
 		echo '</select>';
-		echo '<button type="submit" class="sparko-btn sparko-btn-navy">نمایش کاردکس</button> ';
-		echo '<button type="button" class="sparko-btn" onclick="window.print()">چاپ گزارش</button>';
+		echo '<button type="submit" class="sparko-btn sparko-btn-navy">View Kardex</button> ';
+		echo '<button type="button" class="sparko-btn" onclick="window.print()">Print Report</button>';
 		echo '</form>';
 
-		echo '<table class="sparko-wh-table"><thead><tr><th>تاریخ شمسی</th><th>شماره سند</th><th>نوع</th><th>انبار</th><th>ورود / خروج</th><th>مانده لحظه‌ای</th></tr></thead><tbody>';
+		echo '<table class="sparko-wh-table"><thead><tr><th>Date</th><th>Doc #</th><th>Type</th><th>Warehouse</th><th>Delta</th><th>Running Balance</th></tr></thead><tbody>';
 		if ( empty( $kardex['rows'] ) ) {
-			echo '<tr><td colspan="6">گردشی برای این کالا ثبت نشده است.</td></tr>';
+			echo '<tr><td colspan="6">No movements recorded for this item.</td></tr>';
 		} else {
 			foreach ( $kardex['rows'] as $row ) {
 				$delta = (float) $row->qty_delta;
 				echo '<tr>';
-				echo '<td>' . esc_html( Sparko_WH_Jalali::format_date( $row->doc_date ) ) . '</td>';
+				echo '<td>' . esc_html( $this->fmt_date( $row->doc_date ) ) . '</td>';
 				echo '<td><code>' . esc_html( $row->doc_number ) . '</code></td>';
 				echo '<td>' . esc_html( Sparko_WH_Inventory::DOC_TYPES[ $row->doc_type ] ?? $row->doc_type ) . '</td>';
 				echo '<td>' . esc_html( $row->warehouse_name ) . '</td>';
@@ -688,20 +695,19 @@ class Sparko_WH_Admin {
 	private function render_contacts_tab(): void {
 		$contacts = $this->inventory->get_contacts();
 		echo '<div class="sparko-two-col">';
-		echo '<div class="sparko-card"><h3>افزودن طرف حساب</h3><form method="post" class="sparko-guard-submit">';
+		echo '<div class="sparko-card"><h3>Add Contact</h3><form method="post" class="sparko-guard-submit">';
 		wp_nonce_field( 'sparko_create_contact', 'sparko_nonce' );
 		echo '<input type="hidden" name="sparko_action" value="create_contact" />';
 		echo '<div class="sparko-form-grid">';
-		echo '<div class="sparko-field"><label>نام *</label><input type="text" name="name" required /></div>';
-		echo '<div class="sparko-field"><label>نوع</label><select name="type"><option value="supplier">تأمین‌کننده</option><option value="recipient">تحویل‌گیرنده</option><option value="both">هر دو</option></select></div>';
-		echo '<div class="sparko-field"><label>تلفن</label><input type="text" name="phone" /></div>';
-		echo '<div class="sparko-field"><label>توضیحات</label><input type="text" name="notes" /></div>';
-		echo '</div><button type="submit" class="sparko-btn sparko-btn-primary">ذخیره طرف حساب</button></form></div>';
+		echo '<div class="sparko-field"><label>Name *</label><input type="text" name="name" required /></div>';
+		echo '<div class="sparko-field"><label>Type</label><select name="type"><option value="supplier">Supplier</option><option value="recipient">Recipient</option><option value="both">Both</option></select></div>';
+		echo '<div class="sparko-field"><label>Phone</label><input type="text" name="phone" /></div>';
+		echo '<div class="sparko-field"><label>Notes</label><input type="text" name="notes" /></div>';
+		echo '</div><button type="submit" class="sparko-btn sparko-btn-primary">Save Contact</button></form></div>';
 
-		echo '<div class="sparko-card"><h3>دفتر طرف‌های تجاری</h3><table class="sparko-wh-table"><thead><tr><th>نام</th><th>نوع</th><th>تماس</th><th>توضیحات</th></tr></thead><tbody>';
+		echo '<div class="sparko-card"><h3>Suppliers &amp; Recipients</h3><table class="sparko-wh-table"><thead><tr><th>Name</th><th>Type</th><th>Phone</th><th>Notes</th></tr></thead><tbody>';
 		foreach ( $contacts as $ct ) {
-			$lbl = 'supplier' === $ct->type ? 'تأمین‌کننده' : ( 'recipient' === $ct->type ? 'تحویل‌گیرنده' : 'مشترک' );
-			echo '<tr><td>' . esc_html( $ct->name ) . '</td><td>' . esc_html( $lbl ) . '</td><td>' . esc_html( $ct->phone ) . '</td><td>' . esc_html( $ct->notes ) . '</td></tr>';
+			echo '<tr><td>' . esc_html( $ct->name ) . '</td><td>' . esc_html( ucfirst( $ct->type ) ) . '</td><td>' . esc_html( $ct->phone ) . '</td><td>' . esc_html( $ct->notes ) . '</td></tr>';
 		}
 		echo '</tbody></table></div></div>';
 	}
@@ -712,29 +718,34 @@ class Sparko_WH_Admin {
 		$logs       = $this->inventory->get_audit_logs( 30 );
 
 		echo '<div class="sparko-two-col">';
-		echo '<div class="sparko-card"><h3>تنظیمات مجموعه و چاپ</h3><form method="post">';
+		echo '<div class="sparko-card"><h3>Organization &amp; System Settings</h3><form method="post">';
 		wp_nonce_field( 'sparko_save_settings', 'sparko_nonce' );
 		echo '<input type="hidden" name="sparko_action" value="save_settings" />';
 		echo '<div class="sparko-form-grid">';
-		echo '<div class="sparko-field"><label>نام مجموعه</label><input type="text" name="company_name" value="' . esc_attr( $settings['company_name'] ) . '" /></div>';
-		echo '<div class="sparko-field"><label>پیشوند شماره اسناد</label><input type="text" name="doc_prefix" value="' . esc_attr( $settings['doc_prefix'] ) . '" /></div>';
-		echo '<div class="sparko-field"><label>واحد پول نمایشی</label><select name="currency_label"><option value="تومان" ' . selected( $settings['currency_label'], 'تومان', false ) . '>تومان</option><option value="ریال" ' . selected( $settings['currency_label'], 'ریال', false ) . '>ریال</option></select></div>';
-		echo '<div class="sparko-field"><label>انبار پیش‌فرض ووکامرس</label><select name="wc_warehouse_id">';
+		echo '<div class="sparko-field"><label>Organization Name</label><input type="text" name="company_name" value="' . esc_attr( $settings['company_name'] ) . '" /></div>';
+		echo '<div class="sparko-field"><label>Document Prefix</label><input type="text" name="doc_prefix" value="' . esc_attr( $settings['doc_prefix'] ) . '" /></div>';
+		echo '<div class="sparko-field"><label>Currency</label><select name="currency_label">';
+		foreach ( array( 'USD', 'EUR', 'IRT', 'IRR' ) as $cur ) {
+			echo '<option value="' . esc_attr( $cur ) . '" ' . selected( $settings['currency_label'], $cur, false ) . '>' . esc_html( $cur ) . '</option>';
+		}
+		echo '</select></div>';
+		echo '<div class="sparko-field"><label>Calendar Mode</label><select name="calendar_mode"><option value="gregorian" ' . selected( $settings['calendar_mode'], 'gregorian', false ) . '>Gregorian (ISO)</option><option value="jalali" ' . selected( $settings['calendar_mode'], 'jalali', false ) . '>Jalali (Solar Hijri)</option></select></div>';
+		echo '<div class="sparko-field"><label>Default WooCommerce Warehouse</label><select name="wc_warehouse_id">';
 		foreach ( $warehouses as $wh ) {
 			echo '<option value="' . esc_attr( (string) $wh->id ) . '" ' . selected( (int) $settings['wc_warehouse_id'], (int) $wh->id, false ) . '>' . esc_html( $wh->name ) . '</option>';
 		}
 		echo '</select></div>';
-		echo '<div class="sparko-field"><label>نشانی سربرگ چاپ</label><input type="text" name="company_address" value="' . esc_attr( $settings['company_address'] ) . '" /></div>';
+		echo '<div class="sparko-field"><label>Print Header Address</label><input type="text" name="company_address" value="' . esc_attr( $settings['company_address'] ) . '" /></div>';
 		echo '</div>';
-		echo '<p><label><input type="checkbox" name="allow_negative_stock" value="1" ' . checked( $settings['allow_negative_stock'], 1, false ) . ' /> اجازه موجودی منفی (توصیه نمی‌شود)</label></p>';
-		echo '<p><label><input type="checkbox" name="wc_sync_enabled" value="1" ' . checked( $settings['wc_sync_enabled'], 1, false ) . ' /> فعال‌سازی همگام‌سازی خودکار سفارش‌های ووکامرس (بر اساس SKU)</label></p>';
-		echo '<p><label><input type="checkbox" name="delete_data_on_uninstall" value="1" ' . checked( $settings['delete_data_on_uninstall'], 1, false ) . ' /> حذف کامل جدول‌ها و داده‌ها هنگام حذف افزونه (Uninstall)</label></p>';
-		echo '<button type="submit" class="sparko-btn sparko-btn-primary">ذخیره تنظیمات</button></form></div>';
+		echo '<p><label><input type="checkbox" name="allow_negative_stock" value="1" ' . checked( $settings['allow_negative_stock'], 1, false ) . ' /> Allow negative stock (not recommended)</label></p>';
+		echo '<p><label><input type="checkbox" name="wc_sync_enabled" value="1" ' . checked( $settings['wc_sync_enabled'], 1, false ) . ' /> Enable automatic WooCommerce order stock sync (matched by SKU)</label></p>';
+		echo '<p><label><input type="checkbox" name="delete_data_on_uninstall" value="1" ' . checked( $settings['delete_data_on_uninstall'], 1, false ) . ' /> Remove all Sparko database tables when uninstalling plugin</label></p>';
+		echo '<button type="submit" class="sparko-btn sparko-btn-primary">Save Settings</button></form></div>';
 
-		echo '<div class="sparko-card"><h3>تاریخچه وقایع و تغییرات (Audit Log)</h3>';
-		echo '<table class="sparko-wh-table"><thead><tr><th>عملیات</th><th>جزئیات</th><th>تاریخ شمسی</th></tr></thead><tbody>';
+		echo '<div class="sparko-card"><h3>Audit Trail</h3>';
+		echo '<table class="sparko-wh-table"><thead><tr><th>Action</th><th>Details</th><th>Timestamp</th></tr></thead><tbody>';
 		foreach ( $logs as $log ) {
-			echo '<tr><td><code>' . esc_html( $log->action ) . '</code></td><td>' . esc_html( $log->details ) . '</td><td>' . esc_html( Sparko_WH_Jalali::format_date( $log->created_at ) ) . '</td></tr>';
+			echo '<tr><td><code>' . esc_html( $log->action ) . '</code></td><td>' . esc_html( $log->details ) . '</td><td>' . esc_html( $this->fmt_date( $log->created_at ) ) . '</td></tr>';
 		}
 		echo '</tbody></table></div></div>';
 	}

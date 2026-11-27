@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Sparko Warehouse
  * Plugin URI:        https://github.com/s-alihashemi/sparko-warehouse
- * Description:       سامانه مدیریت انبار چندانباره برای وردپرس با تقویم شمسی، دفتر کل گردش کالا، کاردکس، انبارگردانی و اتصال اختیاری به ووکامرس.
+ * Description:       Multi-warehouse inventory & double-entry ledger management plugin for WordPress with stocktake, Kardex reports, optional RTL/Jalali mode, and WooCommerce SKU sync.
  * Version:           1.4.0
  * Requires at least: 6.0
  * Requires PHP:      8.0

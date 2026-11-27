@@ -46,8 +46,8 @@ class Sparko_WH_DB {
 			sku VARCHAR(64) NOT NULL,
 			barcode VARCHAR(64) NULL,
 			name VARCHAR(200) NOT NULL,
-			category VARCHAR(120) NOT NULL DEFAULT 'عمومی',
-			unit VARCHAR(32) NOT NULL DEFAULT 'عدد',
+			category VARCHAR(120) NOT NULL DEFAULT 'General',
+			unit VARCHAR(32) NOT NULL DEFAULT 'pcs',
 			allow_decimal TINYINT(1) NOT NULL DEFAULT 0,
 			min_stock DECIMAL(18,4) NOT NULL DEFAULT 0,
 			reorder_point DECIMAL(18,4) NOT NULL DEFAULT 0,
@@ -143,9 +143,9 @@ class Sparko_WH_DB {
 				$wh_table,
 				array(
 					'code'         => 'WH-MAIN',
-					'name'         => 'انبار مرکزی',
-					'address'      => 'دفتر مرکزی',
-					'manager_name' => 'مدیر انبار',
+					'name'         => 'Main Warehouse',
+					'address'      => 'Headquarters',
+					'manager_name' => 'Warehouse Manager',
 					'is_active'    => 1,
 					'created_at'   => current_time( 'mysql' ),
 				),
@@ -154,13 +154,15 @@ class Sparko_WH_DB {
 		}
 
 		if ( false === get_option( 'sparko_wh_settings' ) ) {
+			$is_fa = 0 === strpos( (string) get_locale(), 'fa' );
 			add_option(
 				'sparko_wh_settings',
 				array(
-					'company_name'             => get_bloginfo( 'name' ) ?: 'انبار اسپارکو',
+					'company_name'             => get_bloginfo( 'name' ) ?: 'Sparko Warehouse',
 					'company_address'          => '',
 					'company_logo_url'         => '',
-					'currency_label'           => 'تومان',
+					'currency_label'           => $is_fa ? 'IRT' : 'USD',
+					'calendar_mode'            => $is_fa ? 'jalali' : 'gregorian',
 					'doc_prefix'               => 'SPK',
 					'allow_negative_stock'     => 0,
 					'wc_sync_enabled'          => 0,

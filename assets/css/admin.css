@@ -1,9 +1,13 @@
-/* Sparko Warehouse — Scoped Navy / White / Orange Persian RTL Admin UI */
+/* Sparko Warehouse — Scoped Navy / White / Orange Admin UI (LTR + Automatic RTL) */
 
 .sparko-wh-wrap {
-  direction: rtl;
-  font-family: Tahoma, Vazirmatn, "IRANSans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Tahoma, sans-serif;
   color: #0f172a;
+  margin: 16px 16px 32px 0;
+}
+
+.sparko-wh-wrap.is-rtl {
+  direction: rtl;
   margin: 16px 0 32px 16px;
 }
 
@@ -121,8 +125,13 @@
 .sparko-wh-table td {
   padding: 10px 10px;
   border-bottom: 1px solid #e2e8f0;
-  text-align: right;
+  text-align: left;
   vertical-align: middle;
+}
+
+.sparko-wh-wrap.is-rtl .sparko-wh-table th,
+.sparko-wh-wrap.is-rtl .sparko-wh-table td {
+  text-align: right;
 }
 
 .sparko-wh-table th {
@@ -245,6 +254,6 @@
 
 @media print {
   #adminmenumain, #wpadminbar, .sparko-wh-nav, .sparko-no-print { display: none !important; }
-  #wpcontent { margin-right: 0 !important; }
+  #wpcontent { margin-left: 0 !important; margin-right: 0 !important; }
   .sparko-card { box-shadow: none; border-color: #94a3b8; }
 }

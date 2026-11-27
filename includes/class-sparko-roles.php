@@ -33,7 +33,7 @@ class Sparko_WH_Roles {
 
 		add_role(
 			'sparko_warehouse_manager',
-			'مدیر انبار اسپارکو',
+			__( 'Sparko Warehouse Manager', 'sparko-warehouse' ),
 			array(
 				'read'             => true,
 				self::CAP_VIEW     => true,
@@ -45,7 +45,7 @@ class Sparko_WH_Roles {
 
 		add_role(
 			'sparko_storekeeper',
-			'انباردار اسپارکو',
+			__( 'Sparko Storekeeper', 'sparko-warehouse' ),
 			array(
 				'read'            => true,
 				self::CAP_VIEW    => true,
@@ -55,7 +55,7 @@ class Sparko_WH_Roles {
 
 		add_role(
 			'sparko_viewer',
-			'مشاهده‌گر انبار اسپارکو',
+			__( 'Sparko Inventory Viewer', 'sparko-warehouse' ),
 			array(
 				'read'         => true,
 				self::CAP_VIEW => true,
@@ -65,7 +65,11 @@ class Sparko_WH_Roles {
 
 	public static function verify_request( string $capability, string $nonce_action ): void {
 		if ( ! current_user_can( $capability ) && ! current_user_can( 'manage_options' ) ) {
-			wp_die( 'شما مجوز انجام این عملیات را ندارید.', 'عدم دسترسی', array( 'response' => 403 ) );
+			wp_die(
+				esc_html__( 'You do not have permission to perform this action.', 'sparko-warehouse' ),
+				esc_html__( 'Forbidden', 'sparko-warehouse' ),
+				array( 'response' => 403 )
+			);
 		}
 		check_admin_referer( $nonce_action, 'sparko_nonce' );
 	}
