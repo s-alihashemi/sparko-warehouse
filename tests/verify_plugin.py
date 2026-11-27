@@ -47,12 +47,14 @@ class TestSparkoPluginStructure(unittest.TestCase):
 
     def test_admin_post_actions_enforce_nonces_and_caps(self) -> None:
         admin_code = (ROOT / "includes/class-sparko-admin.php").read_text(encoding="utf-8")
-        actions = re.findall(r"case '([a-z_]+)':", admin_code)
+        post_block = admin_code.split("private function handle_post_actions()", 1)[1].split(
+            "private function handle_result(", 1
+        )[0]
+        actions = re.findall(r"case '([a-z_]+)':", post_block)
         self.assertGreaterEqual(len(actions), 8)
         for act in actions:
-            # Each POST case must call Sparko_WH_Roles::verify_request.
             pattern = rf"case '{act}':.*?Sparko_WH_Roles::verify_request\("
-            self.assertRegex(admin_code, re.compile(pattern, re.S), f"Action {act} missing verify_request")
+            self.assertRegex(post_block, re.compile(pattern, re.S), f"Action {act} missing verify_request")
 
 
 if __name__ == "__main__":
