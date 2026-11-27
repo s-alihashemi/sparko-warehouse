@@ -1,0 +1,250 @@
+/* Sparko Warehouse — Scoped Navy / White / Orange Persian RTL Admin UI */
+
+.sparko-wh-wrap {
+  direction: rtl;
+  font-family: Tahoma, Vazirmatn, "IRANSans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #0f172a;
+  margin: 16px 0 32px 16px;
+}
+
+.sparko-wh-header {
+  background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+  color: #ffffff;
+  border-radius: 14px;
+  padding: 20px 24px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.14);
+}
+
+.sparko-wh-brand h1 {
+  margin: 0;
+  color: #ffffff;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.sparko-wh-brand p {
+  margin: 4px 0 0;
+  color: #cbd5e1;
+  font-size: 13px;
+}
+
+.sparko-wh-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0 20px;
+}
+
+.sparko-wh-nav a {
+  text-decoration: none;
+  background: #ffffff;
+  color: #1e293b;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 9px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  transition: all 0.15s ease;
+}
+
+.sparko-wh-nav a:hover {
+  border-color: #f97316;
+  color: #ea580c;
+}
+
+.sparko-wh-nav a.is-active {
+  background: #f97316;
+  border-color: #f97316;
+  color: #ffffff;
+}
+
+.sparko-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.sparko-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 18px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  margin-bottom: 18px;
+}
+
+.sparko-kpi-label {
+  font-size: 12px;
+  color: #64748b;
+  margin-bottom: 6px;
+}
+
+.sparko-kpi-value {
+  font-size: 24px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.sparko-kpi-accent {
+  border-top: 4px solid #f97316;
+}
+
+.sparko-kpi-navy {
+  border-top: 4px solid #1e3a8a;
+}
+
+.sparko-two-col {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 18px;
+}
+
+@media (max-width: 960px) {
+  .sparko-two-col {
+    grid-template-columns: 1fr;
+  }
+}
+
+.sparko-wh-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.sparko-wh-table th,
+.sparko-wh-table td {
+  padding: 10px 10px;
+  border-bottom: 1px solid #e2e8f0;
+  text-align: right;
+  vertical-align: middle;
+}
+
+.sparko-wh-table th {
+  background: #f8fafc;
+  color: #334155;
+  font-weight: 700;
+}
+
+.sparko-badge {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.sparko-badge-ok { background: #dcfce7; color: #166534; }
+.sparko-badge-warn { background: #ffedd5; color: #9a3412; }
+.sparko-badge-danger { background: #fee2e2; color: #991b1b; }
+.sparko-badge-muted { background: #e2e8f0; color: #334155; }
+
+.sparko-btn {
+  display: inline-block;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  border-radius: 8px;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.sparko-btn-primary {
+  background: #f97316;
+  border-color: #f97316;
+  color: #ffffff;
+}
+
+.sparko-btn-navy {
+  background: #1e3a8a;
+  border-color: #1e3a8a;
+  color: #ffffff;
+}
+
+.sparko-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.sparko-field label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 4px;
+  color: #334155;
+}
+
+.sparko-field input,
+.sparko-field select,
+.sparko-field textarea {
+  width: 100%;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 13px;
+  background: #ffffff;
+}
+
+.sparko-chart-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  height: 150px;
+  padding-top: 16px;
+}
+
+.sparko-chart-day {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: #475569;
+}
+
+.sparko-bar-pair {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 110px;
+}
+
+.sparko-bar-in {
+  width: 14px;
+  background: #1e3a8a;
+  border-radius: 4px 4px 0 0;
+}
+
+.sparko-bar-out {
+  width: 14px;
+  background: #f97316;
+  border-radius: 4px 4px 0 0;
+}
+
+.sparko-notice {
+  padding: 12px 16px;
+  border-radius: 10px;
+  margin-bottom: 16px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sparko-notice-ok { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+.sparko-notice-err { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+
+@media print {
+  #adminmenumain, #wpadminbar, .sparko-wh-nav, .sparko-no-print { display: none !important; }
+  #wpcontent { margin-right: 0 !important; }
+  .sparko-card { box-shadow: none; border-color: #94a3b8; }
+}
